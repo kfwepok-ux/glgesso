@@ -330,6 +330,7 @@ function leadsPendentes_() {
       data: data instanceof Date ? Utilities.formatDate(data, "America/Sao_Paulo", "dd/MM/yyyy") : String(data || "").trim(),
       status: status,
       valor: semValor ? "" : (typeof valor === "number" ? valor : String(valor)),
+      obs: String(r[col["Observação"]] || "").trim(),
     });
   }
   return out;
@@ -339,7 +340,7 @@ function leadsPendentes_() {
 function colunas_(headerRow) {
   const headers = headerRow.map(function (h) { return String(h).trim(); });
   const col = {};
-  ["Nome", "Telefone", "Status", "Valor do Orçamento", "1º contato", "Serviço", "Bairro", "ID"].forEach(function (h) {
+  ["Nome", "Telefone", "Status", "Valor do Orçamento", "1º contato", "Serviço", "Bairro", "Observação", "ID"].forEach(function (h) {
     const idx = headers.indexOf(h);
     if (idx < 0) throw new Error("Coluna não encontrada na aba: " + h);
     col[h] = idx;
@@ -377,12 +378,14 @@ function paginaLeads_(k) {
   return t.evaluate().setTitle("GL Gesso · Atualizar leads").addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
 
-// Chamada pela página via google.script.run. Grava só Status e Valor do Orçamento.
-function salvarLead(chave, ref, status, valorTexto) {
+// Chamada pela página via google.script.run. Grava só Status, Valor do Orçamento e Observação.
+// A Observação chega pré-preenchida na página, então o texto do campo substitui o da célula.
+function salvarLead(chave, ref, status, valorTexto, obsTexto) {
   if (!chaveValida_(chave)) throw new Error("Link inválido.");
   if (STATUS_OPTIONS.indexOf(status) < 0) throw new Error("Escolha um status.");
   const valor = parseValor_(valorTexto);
   if (valor === null) throw new Error("Valor inválido. Digite só números, ex.: 1500");
+  const obs = String(obsTexto || "").replace(/\s+/g, " ").trim().slice(0, 2000);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -407,6 +410,7 @@ function salvarLead(chave, ref, status, valorTexto) {
     if (valor !== "") {
       sheet.getRange(row, col["Valor do Orçamento"] + 1).setValue(valor).setNumberFormat('"R$" #,##0');
     }
+    sheet.getRange(row, col["Observação"] + 1).setValue(sheetValue_(obs));
     SpreadsheetApp.flush();
     return { ok: true, row: row };
   } finally {

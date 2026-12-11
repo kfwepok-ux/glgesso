@@ -76,7 +76,7 @@ Envios repetidos do mesmo WhatsApp e serviço dentro de 30 segundos são recusad
 
 ## Lembrete semanal de leads
 
-Todo **sábado às 10h**, `enviarLembreteSemanal()` envia um e-mail com os leads pendentes e o botão **"Atualizar meus leads"**. O botão abre uma página para celular (`Atualizar.html`, servida pelo mesmo `/exec` com `?p=leads&k=<chave>`) onde se escolhe o Status e se digita o Valor do Orçamento de cada lead. A página grava direto na aba e não mexe em outras colunas.
+Todo **sábado às 10h**, `enviarLembreteSemanal()` envia um e-mail com os leads pendentes e o botão **"Atualizar meus leads"**. O botão abre uma página para celular (`Atualizar.html`, servida pelo mesmo `/exec` com `?p=leads&k=<chave>`) onde se escolhe o Status e se digita o Valor do Orçamento de cada lead. A página também tem um campo **Observação**, que já vem com o texto atual da coluna; ao salvar, o texto do campo substitui o da célula. A página grava direto na aba (Status, Valor do Orçamento e Observação) e não mexe em outras colunas.
 
 - **Pendente:** Status em branco, "Orçamento Enviado" ou "Fechado" sem valor. "Não Fechou" e "Lead Desqualificado" nunca entram.
 - **Destinatários:** `CONFIG.LEMBRETE_RECIPIENTS`, separada da lista do e-mail de novo lead. Hoje: `kfwepok@gmail.com` e `ysousalima00@gmail.com` (Yuri, incluído em 11/12/2026 depois do teste).

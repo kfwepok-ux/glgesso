@@ -22,6 +22,8 @@
   .valor { display: flex; align-items: center; border: 2px solid #d0d5dd; border-radius: 10px; padding: 0 12px; background: #fff; }
   .valor span { font-weight: bold; color: #555; }
   .valor input { border: 0; outline: 0; font-size: 18px; padding: 12px 8px; width: 100%; }
+  .obs { width: 100%; border: 2px solid #d0d5dd; border-radius: 10px; padding: 10px 12px; font-size: 16px; font-family: inherit; resize: vertical; }
+  .obs:focus { outline: 0; border-color: #1a73e8; }
   .salvar { width: 100%; margin-top: 14px; border: 0; border-radius: 10px; background: #0a7d32; color: #fff; font-size: 17px; font-weight: bold; padding: 14px; cursor: pointer; }
   .salvar:disabled { background: #9aa4b2; }
   .msg { font-size: 14px; margin-top: 8px; min-height: 1em; }
@@ -96,6 +98,14 @@
     vbox.appendChild(input);
     c.appendChild(vbox);
 
+    c.appendChild(el('div', 'label', 'Observação'));
+    var obs = el('textarea', 'obs');
+    obs.rows = 3;
+    obs.maxLength = 2000;
+    obs.placeholder = 'ex.: teto liso 20 m², visita marcada sexta';
+    obs.value = lead.obs || '';
+    c.appendChild(obs);
+
     var btn = el('button', 'salvar', 'Salvar');
     var msg = el('div', 'msg');
     btn.onclick = function () {
@@ -118,7 +128,7 @@
           msg.className = 'msg erro';
           msg.textContent = (err && err.message) || 'Não foi possível salvar. Tente de novo.';
         })
-        .salvarLead(DADOS.chave, { id: lead.id, row: lead.row, nome: lead.nome }, escolhido, input.value);
+        .salvarLead(DADOS.chave, { id: lead.id, row: lead.row, nome: lead.nome }, escolhido, input.value, obs.value);
     };
     c.appendChild(btn);
     c.appendChild(msg);
