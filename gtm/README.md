@@ -29,8 +29,22 @@ As tags e o acionador do Google Ads não são alterados.
    - **Container Loaded / Page View:** "GA4 - Tag do Google" disparou.
    - Abra o quiz: no evento `quiz_open`, disparou "GA4 - Evento do site". A tag de conversão do Ads **não** disparou.
    - Responda as perguntas: `quiz_step` disparou "GA4 - Evento do site", com `step_name` preenchido (aba Variáveis).
-   - Envie o quiz: em `generate_lead` e `cta_click`, disparou "GA4 - Evento do site". No `cta_click`, a conversão do Ads também disparou.
+   - Tente enviar sem nome/WhatsApp: a conversão do Ads não deve disparar.
+   - Envie o quiz válido: em `generate_lead`, disparam "GA4 - Evento do site" e "Google Ads - Lead - Quiz concluído". O `cta_click` seguinte não deve disparar outra conversão do Ads.
 3. **Enviar** → nome da versão "GA4 no GTM" → **Publicar**.
+
+## Conversão do quiz publicada em 27/10/2026
+
+- Conta Google Ads: **GL Gesso — 416-354-1680**.
+- Ação: **Lead - Quiz concluído**, principal, categoria Enviar formulário de lead, padrão da conta (1 de 1 campanhas).
+- Contagem: **Uma** por interação com anúncio. Valor fixo: **R$ 0**, sem estimar receita do lead.
+- ID: `17699165601`; rótulo: `tGpoCNjV66sdEKGrz_dB`.
+- Tag: **Google Ads - Lead - Quiz concluído** (substitui a antiga tag de conversão do WhatsApp).
+- Acionador: **Quiz concluído (generate_lead)**, evento personalizado exato `generate_lead`, sem regex.
+- Tag base adicionada pelo GTM: **Google Ads AW-17699165601**, Initialization - All Pages. Vinculador existente mantido em All Pages.
+- Versão publicada: **12 — Conversão de lead somente no envio final do quiz**.
+- Validação: abertura e etapa parcial em produção sem conversão; cópia local do quiz com entrega à planilha/e-mail e navegação ao WhatsApp desativadas: envio inválido sem conversão e envio válido com um único disparo concluído no Tag Assistant.
+- A conversão representa o envio validado no navegador; o código atual não aguarda confirmação de gravação do Apps Script (`no-cors`). Também não comprova envio da mensagem pelo usuário no WhatsApp.
 
 ## Alternativa manual (se a importação recusar o arquivo)
 
