@@ -1,25 +1,32 @@
 // GL Gesso: recebe os leads do quiz do site, grava na aba "Leads do site" da planilha
 // "Gestão de Tráfego | GL Gesso" e avisa a equipe por e-mail.
 
-// Modo teste: e-mail só para TEST_EMAIL e Status "Teste" na planilha. Em produção, mantenha false.
+// Modo teste: e-mail só para TEST_EMAIL e Observação "Teste" na planilha. Em produção, mantenha false.
 const TEST_MODE = false;
 const TEST_EMAIL = "kaioapchagas@gmail.com";
 
-const SCRIPT_VERSION = "gl-gesso-quiz-v1";
+const SCRIPT_VERSION = "gl-gesso-quiz-v3";
 
 const CONFIG = {
   SPREADSHEET_ID: "1Wbp_T96Wy814Tukge5X-TSIsirwCLkfI2Xrhas3leUo",
   SHEET_NAME: "Leads do site",
-  STATUS_INICIAL: "Novo lead",
   EMAIL_RECIPIENTS: ["kaioapchagas@gmail.com", "ysousalima00@gmail.com"],
   BRAND_NAME: "GL Gesso",
+  // Lembrete semanal (sábado 10h). Testado em 11/12/2026; Yuri incluído depois do teste.
+  LEMBRETE_RECIPIENTS: ["kfwepok@gmail.com", "ysousalima00@gmail.com"],
+  // URL /exec da implantação "Quiz do site v1" (a mesma de assets/js/quiz.js).
+  WEBAPP_URL: "https://script.google.com/macros/s/AKfycbztOiPXCjN_OYjf2RIfzlwgYwjJmex4FqaD__qZnhTnr4Tud0qFgJRbzERgxMEH4qMn/exec",
 };
 
-// Mesma ordem da aba "Gestão de Leads", com as colunas do quiz no fim.
+// Opções da lista suspensa "Status" da aba.
+const STATUS_OPTIONS = ["Fechado", "Orçamento Enviado", "Não Fechou", "Lead Desqualificado"];
+
+// Ordem oficial da aba "Leads do site", definida pela equipe em 11/11/2026.
+// "Status" é a lista suspensa da equipe (Fechado / Orçamento Enviado / Lead Desqualificado):
+// o lead chega com ela em branco e o script nunca a preenche.
 const HEADERS = [
-  "Lead", "1º contato", "Serviço", "Nome", "Telefone", "Cidade", "Status",
-  "Valor do Orçamento", "Valor Fechado", "Observação",
-  "E-mail", "Bairro", "Tamanho (m²)", "Prazo", "Origem", "ID",
+  "Lead", "1º contato", "Nome", "Status", "Valor do Orçamento", "Serviço", "Observação",
+  "Telefone", "Cidade", "E-mail", "Bairro", "Tamanho (m²)", "Prazo", "Origem", "ID",
 ];
 
 // Execute uma vez no editor (Executar → autorizar) para conceder acesso à planilha e ao envio
@@ -29,7 +36,8 @@ function autorizar() {
   console.log("Planilha: " + sheetName + " · cota de e-mails restante hoje: " + MailApp.getRemainingDailyQuota());
 }
 
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.p === "leads") return paginaLeads_(e.parameter.k);
   return jsonResponse_({ ok: true, version: SCRIPT_VERSION, sheet: CONFIG.SHEET_NAME, message: "Endpoint ativo. Envie leads via POST." });
 }
 
@@ -108,6 +116,7 @@ function getLeadSheet_() {
 
 // Localiza as colunas pelo nome. Cabeçalhos que faltarem entram nas colunas vazias
 // à direita; os existentes nunca são reescritos, então a equipe pode reordenar a aba.
+// Com nome repetido, o mapa aponta para a 1ª ocorrência.
 function ensureHeaders_(sheet) {
   const lastColumn = sheet.getLastColumn();
   if (lastColumn === 0) {
@@ -115,9 +124,12 @@ function ensureHeaders_(sheet) {
     sheet.setFrozenRows(1);
   } else {
     const current = sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map(function (h) { return String(h).trim(); });
+    const needed = {};
     let next = lastColumn + 1;
     HEADERS.forEach(function (header) {
-      if (current.indexOf(header) < 0) {
+      needed[header] = (needed[header] || 0) + 1;
+      const existing = current.filter(function (h) { return h === header; }).length;
+      if (existing < needed[header]) {
         sheet.getRange(1, next).setValue(header).setFontWeight("bold");
         next++;
       }
@@ -129,7 +141,7 @@ function ensureHeaders_(sheet) {
   return map;
 }
 
-// Escreve só as colunas do quiz; Valor do Orçamento, Valor Fechado e Observação ficam com a equipe.
+// Escreve só as colunas do quiz; Status, Valor do Orçamento e Observação ficam com a equipe.
 function writeLead_(sheet, map, lead) {
   const row = sheet.getLastRow() + 1;
   const values = {
@@ -139,7 +151,6 @@ function writeLead_(sheet, map, lead) {
     "Nome": sheetValue_(lead.nome),
     "Telefone": sheetValue_(lead.whatsapp),
     "Cidade": sheetValue_(lead.regiao),
-    "Status": TEST_MODE ? "Teste" : CONFIG.STATUS_INICIAL,
     "E-mail": sheetValue_(lead.email),
     "Bairro": sheetValue_(lead.bairro),
     "Tamanho (m²)": sheetValue_(lead.medida),
@@ -147,6 +158,7 @@ function writeLead_(sheet, map, lead) {
     "Origem": sheetValue_([lead.origem_cta, lead.pagina_origem].filter(String).join(" · ")),
     "ID": sheetValue_(lead.id),
   };
+  if (TEST_MODE) values["Observação"] = "Teste";
   Object.keys(values).forEach(function (header) {
     sheet.getRange(row, map[header]).setValue(values[header]);
   });
@@ -232,4 +244,182 @@ function escapeHtml_(value) {
 
 function jsonResponse_(payload) {
   return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ───────────────────────── Lembrete semanal de leads ─────────────────────────
+// Todo sábado às 10h, envia a lista de leads pendentes com um botão que abre uma página
+// (Atualizar.html) onde o Status e o Valor do Orçamento são preenchidos sem abrir a planilha.
+// Pendente = Status em branco, "Orçamento Enviado" ou "Fechado" sem valor.
+// "Não Fechou" e "Lead Desqualificado" nunca entram na lista.
+
+// Execute uma vez no editor: cria a chave secreta do link e o gatilho de sábado às 10h.
+function configurarLembrete() {
+  chaveLeads_();
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "enviarLembreteSemanal") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("enviarLembreteSemanal").timeBased()
+    .onWeekDay(ScriptApp.WeekDay.SATURDAY).atHour(10).create();
+  console.log("Gatilho criado: sábado, 10h. Link da página: " + linkPaginaLeads_());
+}
+
+function enviarLembreteSemanal() {
+  const leads = leadsPendentes_();
+  if (!leads.length) {
+    console.log("Nenhum lead pendente: lembrete não enviado.");
+    return;
+  }
+  const link = linkPaginaLeads_();
+  const sheetUrl = "https://docs.google.com/spreadsheets/d/" + CONFIG.SPREADSHEET_ID + "/edit#gid=" + getLeadSheet_().getSheetId();
+  const subject = "📋 " + CONFIG.BRAND_NAME + ": " + leads.length + (leads.length === 1 ? " lead para atualizar" : " leads para atualizar") + " esta semana";
+
+  const rows = leads.map(function (l) {
+    return "<tr>" + [l.nome, l.servico || "—", l.data || "—", l.status || "Sem status"].map(function (v, i) {
+      return '<td style="border-bottom:1px solid #eee;padding:8px 12px 8px 0' + (i === 0 ? ";font-weight:bold" : "") + '">' + escapeHtml_(v) + "</td>";
+    }).join("") + "</tr>";
+  }).join("");
+
+  const html = '<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5;max-width:560px">' +
+    "<h2 style=\"margin:0 0 8px\">Bom dia! Hora de atualizar os leads 👷</h2>" +
+    "<p>Estes clientes ainda estão sem <b>status</b> ou sem <b>valor do orçamento</b>. Leva 1 minuto: toque no botão, escolha o status de cada um e digite o valor.</p>" +
+    '<p style="margin:24px 0"><a href="' + link + '" style="background:#1a73e8;color:#fff;font-weight:bold;font-size:17px;padding:14px 24px;border-radius:8px;text-decoration:none;display:inline-block">Atualizar meus leads</a></p>' +
+    '<table cellspacing="0" style="border-collapse:collapse;font-size:14px">' +
+    '<tr><th align="left" style="padding:6px 12px 6px 0">Cliente</th><th align="left" style="padding:6px 12px 6px 0">Serviço</th><th align="left" style="padding:6px 12px 6px 0">1º contato</th><th align="left" style="padding:6px 0">Status atual</th></tr>' +
+    rows + "</table>" +
+    '<p style="color:#666;font-size:13px;margin-top:24px">Prefere a planilha? <a href="' + sheetUrl + '">Abrir a planilha</a></p>' +
+    "</div>";
+
+  const plain = ["Hora de atualizar os leads.", "", "Atualize aqui: " + link, ""]
+    .concat(leads.map(function (l) { return "- " + l.nome + " · " + (l.servico || "—") + " · " + (l.data || "—") + " · " + (l.status || "Sem status"); }))
+    .concat(["", "Planilha: " + sheetUrl]).join("\n");
+
+  MailApp.sendEmail({
+    to: CONFIG.LEMBRETE_RECIPIENTS.join(","),
+    subject: subject,
+    body: plain,
+    htmlBody: html,
+    name: CONFIG.BRAND_NAME + " Leads",
+  });
+  console.log("Lembrete enviado para " + CONFIG.LEMBRETE_RECIPIENTS.join(", ") + " com " + leads.length + " leads.");
+}
+
+function leadsPendentes_() {
+  const sheet = getLeadSheet_();
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+  const col = colunas_(values[0]);
+  const out = [];
+  for (let i = 1; i < values.length; i++) {
+    const r = values[i];
+    const nome = String(r[col["Nome"]] || "").trim();
+    const telefone = String(r[col["Telefone"]] || "").trim();
+    if (!nome && !telefone) continue;
+    const status = String(r[col["Status"]] || "").trim();
+    const valor = r[col["Valor do Orçamento"]];
+    const semValor = valor === "" || valor === null;
+    const pendente = !status || status === "Orçamento Enviado" || (status === "Fechado" && semValor);
+    if (!pendente) continue;
+    const data = r[col["1º contato"]];
+    out.push({
+      row: i + 1,
+      id: String(r[col["ID"]] || "").trim(),
+      nome: nome || "Sem nome",
+      telefone: telefone,
+      servico: String(r[col["Serviço"]] || "").trim(),
+      bairro: String(r[col["Bairro"]] || "").trim(),
+      data: data instanceof Date ? Utilities.formatDate(data, "America/Sao_Paulo", "dd/MM/yyyy") : String(data || "").trim(),
+      status: status,
+      valor: semValor ? "" : (typeof valor === "number" ? valor : String(valor)),
+    });
+  }
+  return out;
+}
+
+// Mapa nome do cabeçalho → índice (0-based). Falha se faltar coluna essencial.
+function colunas_(headerRow) {
+  const headers = headerRow.map(function (h) { return String(h).trim(); });
+  const col = {};
+  ["Nome", "Telefone", "Status", "Valor do Orçamento", "1º contato", "Serviço", "Bairro", "ID"].forEach(function (h) {
+    const idx = headers.indexOf(h);
+    if (idx < 0) throw new Error("Coluna não encontrada na aba: " + h);
+    col[h] = idx;
+  });
+  return col;
+}
+
+function chaveLeads_() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty("LEADS_KEY");
+  if (!key) {
+    key = Utilities.getUuid().replace(/-/g, "");
+    props.setProperty("LEADS_KEY", key);
+  }
+  return key;
+}
+
+function chaveValida_(k) {
+  const key = PropertiesService.getScriptProperties().getProperty("LEADS_KEY");
+  return !!key && String(k || "") === key;
+}
+
+function linkPaginaLeads_() {
+  return CONFIG.WEBAPP_URL + "?p=leads&k=" + encodeURIComponent(chaveLeads_());
+}
+
+function paginaLeads_(k) {
+  if (!chaveValida_(k)) {
+    return HtmlService.createHtmlOutput('<p style="font-family:Arial,sans-serif;padding:24px">Link inválido. Use o botão do e-mail semanal.</p>')
+      .setTitle("GL Gesso · Leads").addMetaTag("viewport", "width=device-width, initial-scale=1");
+  }
+  const t = HtmlService.createTemplateFromFile("Atualizar");
+  // "<" escapado para o JSON não fechar a tag <script> da página.
+  t.dadosJson = JSON.stringify({ chave: k, status: STATUS_OPTIONS, leads: leadsPendentes_() }).replace(/</g, "\\u003c");
+  return t.evaluate().setTitle("GL Gesso · Atualizar leads").addMetaTag("viewport", "width=device-width, initial-scale=1");
+}
+
+// Chamada pela página via google.script.run. Grava só Status e Valor do Orçamento.
+function salvarLead(chave, ref, status, valorTexto) {
+  if (!chaveValida_(chave)) throw new Error("Link inválido.");
+  if (STATUS_OPTIONS.indexOf(status) < 0) throw new Error("Escolha um status.");
+  const valor = parseValor_(valorTexto);
+  if (valor === null) throw new Error("Valor inválido. Digite só números, ex.: 1500");
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sheet = getLeadSheet_();
+    const values = sheet.getDataRange().getValues();
+    const col = colunas_(values[0]);
+    let row = -1;
+    if (ref.id) {
+      for (let i = 1; i < values.length; i++) {
+        if (String(values[i][col["ID"]]).trim() === ref.id) { row = i + 1; break; }
+      }
+    } else {
+      // Lead sem ID (entrou pelo WhatsApp): usa a linha, conferindo o nome.
+      const r = values[ref.row - 1];
+      const nome = r ? (String(r[col["Nome"]] || "").trim() || "Sem nome") : "";
+      if (r && !String(r[col["ID"]] || "").trim() && nome === ref.nome) row = ref.row;
+    }
+    if (row < 0) throw new Error("Lead não encontrado. A planilha mudou: recarregue a página.");
+
+    sheet.getRange(row, col["Status"] + 1).setValue(status);
+    if (valor !== "") {
+      sheet.getRange(row, col["Valor do Orçamento"] + 1).setValue(valor).setNumberFormat('"R$" #,##0');
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, row: row };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// "1500", "1.500", "R$ 1.500,50" → número; vazio → ""; texto inválido → null.
+function parseValor_(texto) {
+  let s = String(texto || "").replace(/[^\d.,]/g, "");
+  if (!s) return "";
+  if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  const n = Number(s);
+  return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
 }

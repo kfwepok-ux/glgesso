@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, sans-serif; background: #f2f4f7; color: #111; }
+  header { background: #1a73e8; color: #fff; padding: 18px 16px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; font-size: 14px; opacity: .9; }
+  main { padding: 12px; max-width: 560px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: opacity .4s; }
+  .card.ok { background: #e6f4ea; }
+  .nome { font-size: 18px; font-weight: bold; margin: 0 0 4px; }
+  .info { font-size: 14px; color: #555; margin: 0 0 10px; }
+  .wa { display: inline-block; font-size: 14px; color: #0a7d32; text-decoration: none; font-weight: bold; margin-bottom: 12px; }
+  .label { font-size: 13px; font-weight: bold; color: #333; margin: 10px 0 6px; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .opt { border: 2px solid #d0d5dd; background: #fff; border-radius: 10px; padding: 12px 6px; font-size: 15px; cursor: pointer; }
+  .opt.sel { border-color: #1a73e8; background: #e8f0fe; font-weight: bold; }
+  .valor { display: flex; align-items: center; border: 2px solid #d0d5dd; border-radius: 10px; padding: 0 12px; background: #fff; }
+  .valor span { font-weight: bold; color: #555; }
+  .valor input { border: 0; outline: 0; font-size: 18px; padding: 12px 8px; width: 100%; }
+  .salvar { width: 100%; margin-top: 14px; border: 0; border-radius: 10px; background: #0a7d32; color: #fff; font-size: 17px; font-weight: bold; padding: 14px; cursor: pointer; }
+  .salvar:disabled { background: #9aa4b2; }
+  .msg { font-size: 14px; margin-top: 8px; min-height: 1em; }
+  .msg.erro { color: #c5221f; }
+  .vazio { text-align: center; padding: 40px 16px; font-size: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GL Gesso · Atualizar leads</h1>
+  <p id="sub"></p>
+</header>
+<main id="lista"></main>
+
+<script>
+  var DADOS = <?!= dadosJson ?>;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function atualizarContagem() {
+    var n = document.querySelectorAll('.card:not(.ok)').length;
+    document.getElementById('sub').textContent = n
+      ? n + (n === 1 ? ' cliente para atualizar' : ' clientes para atualizar') + '. Escolha o status, digite o valor e toque em Salvar.'
+      : 'Tudo em dia. Obrigado!';
+    if (!n) {
+      var lista = document.getElementById('lista');
+      lista.innerHTML = '';
+      lista.appendChild(el('div', 'vazio', '✅ Todos os leads estão atualizados.'));
+    }
+  }
+
+  function card(lead) {
+    var c = el('div', 'card');
+    c.appendChild(el('p', 'nome', lead.nome));
+    c.appendChild(el('p', 'info', [lead.servico, lead.bairro, lead.data ? 'contato em ' + lead.data : ''].filter(Boolean).join(' · ')));
+
+    var digitos = String(lead.telefone || '').replace(/\D/g, '');
+    if (digitos.length >= 10) {
+      var wa = el('a', 'wa', '💬 Chamar no WhatsApp');
+      wa.href = 'https://wa.me/' + (digitos.length <= 11 ? '55' + digitos : digitos);
+      wa.target = '_blank';
+      c.appendChild(wa);
+    }
+
+    c.appendChild(el('div', 'label', 'Status'));
+    var opts = el('div', 'opts');
+    var escolhido = lead.status || '';
+    DADOS.status.forEach(function (s) {
+      var b = el('button', 'opt' + (s === escolhido ? ' sel' : ''), s);
+      b.type = 'button';
+      b.onclick = function () {
+        escolhido = s;
+        opts.querySelectorAll('.opt').forEach(function (o) { o.classList.toggle('sel', o === b); });
+      };
+      opts.appendChild(b);
+    });
+    c.appendChild(opts);
+
+    c.appendChild(el('div', 'label', 'Valor do orçamento'));
+    var vbox = el('div', 'valor');
+    vbox.appendChild(el('span', '', 'R$'));
+    var input = el('input');
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.placeholder = 'ex.: 1500';
+    if (lead.valor !== '') input.value = lead.valor;
+    vbox.appendChild(input);
+    c.appendChild(vbox);
+
+    var btn = el('button', 'salvar', 'Salvar');
+    var msg = el('div', 'msg');
+    btn.onclick = function () {
+      msg.className = 'msg';
+      if (!escolhido) { msg.className = 'msg erro'; msg.textContent = 'Escolha um status.'; return; }
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+      google.script.run
+        .withSuccessHandler(function () {
+          c.classList.add('ok');
+          btn.textContent = 'Salvo ✓';
+          msg.textContent = '';
+          atualizarContagem();
+          setTimeout(function () { c.style.opacity = '0'; }, 1200);
+          setTimeout(function () { c.remove(); }, 1600);
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          btn.textContent = 'Salvar';
+          msg.className = 'msg erro';
+          msg.textContent = (err && err.message) || 'Não foi possível salvar. Tente de novo.';
+        })
+        .salvarLead(DADOS.chave, { id: lead.id, row: lead.row, nome: lead.nome }, escolhido, input.value);
+    };
+    c.appendChild(btn);
+    c.appendChild(msg);
+    return c;
+  }
+
+  var lista = document.getElementById('lista');
+  DADOS.leads.forEach(function (l) { lista.appendChild(card(l)); });
+  atualizarContagem();
+</script>
+</body>
+</html>

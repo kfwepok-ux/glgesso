@@ -8,11 +8,12 @@
 
 ## Colunas
 
-`Lead | 1º contato | Serviço | Nome | Telefone | Cidade | Status | Valor do Orçamento | Valor Fechado | Observação | E-mail | Bairro | Tamanho (m²) | Prazo | Origem | ID`
+`Lead | 1º contato | Nome | Status | Valor do Orçamento | Serviço | Observação | Telefone | Cidade | E-mail | Bairro | Tamanho (m²) | Prazo | Origem | ID`
 
-- A ordem é a mesma da aba "Gestão de Leads", com as respostas do quiz no fim. "Lead" recebe `1`, "Cidade" recebe a região e "Status" recebe `Novo lead`.
+- Ordem oficial definida pela equipe em 11/11/2026 (saíram "Valor Fechado" e o antigo Status "Novo lead"). "Lead" recebe `1` e "Cidade" recebe a região.
+- "Status" é a lista suspensa da equipe (`Fechado`, `Orçamento Enviado`, `Lead Desqualificado`). O lead chega com ela em branco.
 - O script localiza as colunas pelo nome do cabeçalho, então a ordem pode mudar. Cabeçalhos que faltarem são criados nas colunas vazias à direita.
-- **Valor do Orçamento**, **Valor Fechado** e **Observação** nunca são preenchidos pelo script. O Status só é preenchido quando o lead chega.
+- **Status**, **Valor do Orçamento** e **Observação** nunca são preenchidos pelo script (no modo teste, a Observação recebe `Teste`).
 - O painel "Visão Geral" conta apenas a aba "Gestão de Leads". Para incluir os leads do site, as fórmulas dele precisam somar as duas abas.
 
 ## Implantação atual
@@ -72,3 +73,17 @@ O site envia um `POST` com `Content-Type: text/plain` (`mode: no-cors`) e um cor
 ```
 
 Envios repetidos do mesmo WhatsApp e serviço dentro de 30 segundos são recusados, para evitar duplicidade.
+
+## Lembrete semanal de leads
+
+Todo **sábado às 10h**, `enviarLembreteSemanal()` envia um e-mail com os leads pendentes e o botão **"Atualizar meus leads"**. O botão abre uma página para celular (`Atualizar.html`, servida pelo mesmo `/exec` com `?p=leads&k=<chave>`) onde se escolhe o Status e se digita o Valor do Orçamento de cada lead. A página grava direto na aba e não mexe em outras colunas.
+
+- **Pendente:** Status em branco, "Orçamento Enviado" ou "Fechado" sem valor. "Não Fechou" e "Lead Desqualificado" nunca entram.
+- **Destinatários:** `CONFIG.LEMBRETE_RECIPIENTS`, separada da lista do e-mail de novo lead. Hoje: `kfwepok@gmail.com` e `ysousalima00@gmail.com` (Yuri, incluído em 11/12/2026 depois do teste).
+- Sem leads pendentes, o e-mail não é enviado.
+- **Chave do link:** fica em Propriedades do script (`LEADS_KEY`). Para invalidar links antigos, apague a propriedade e rode `configurarLembrete()` de novo.
+- O valor é gravado como número no formato `"R$" #,##0`. A página aceita `1500`, `1.500` ou `1.500,50`.
+
+**Ativar:** depois de publicar, rode `configurarLembrete()` uma vez no editor e autorize o novo escopo (gatilhos). A função cria a chave, recria o gatilho e mostra o link da página no log.
+
+**Testar:** rode `enviarLembreteSemanal()` no editor, abra o botão do e-mail no celular, salve um lead e confira a linha na planilha.
